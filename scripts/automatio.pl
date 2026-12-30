@@ -7,7 +7,7 @@ use Irssi;
 use JSON::PP qw(decode_json encode_json);
 use POSIX ();
 
-our $VERSION = '1.1';
+our $VERSION = '1.2';
 our %IRSSI = (
     authors     => 'Automatio',
     contact     => 'support@automatio.ai',
@@ -32,11 +32,10 @@ my $MAX_CHARS = 6000;
 my %running;
 
 # Text is characters inside this script. irssi gives and takes bytes in term_charset,
-# the API and the pipe from the child speak UTF-8.
-sub terminal {
-    return Encode::find_encoding(Irssi::settings_get_str('term_charset'))
-        || Encode::find_encoding('UTF-8');
-}
+# the API and the pipe from the child speak UTF-8. irssi knows some charset names that
+# Encode does not, so UTF-8 is the fallback. Looked up once, when the script loads.
+my $TERM = Encode::find_encoding(Irssi::settings_get_str('term_charset'))
+    || Encode::find_encoding('UTF-8');
 
 sub show {
     my ($text) = @_;
@@ -46,7 +45,7 @@ sub show {
     $text =~ s/\t/ /g;
     $text =~ s/%/%%/g;
     for my $line (split /\n/, $text) {
-        Irssi::print(terminal()->encode("automatio: $line"), Irssi::MSGLEVEL_CLIENTCRAP());
+        Irssi::print($TERM->encode("automatio: $line"), Irssi::MSGLEVEL_CLIENTCRAP());
     }
 }
 
@@ -111,7 +110,7 @@ sub read_child {
 
 sub cmd_automatio {
     my ($args) = @_;
-    $args = terminal()->decode($args);
+    $args = $TERM->decode($args);
     $args =~ s/^\s+|\s+$//g;
     return show('Usage: /automatio <task> | search <words> | read <address>') unless length $args;
 
