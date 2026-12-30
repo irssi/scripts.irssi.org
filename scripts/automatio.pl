@@ -1,12 +1,13 @@
 use strict;
 use warnings;
 
+use Encode ();
 use HTTP::Tiny;
 use Irssi;
 use JSON::PP qw(decode_json encode_json);
 use POSIX ();
 
-our $VERSION = '1.0';
+our $VERSION = '1.1';
 our %IRSSI = (
     authors     => 'Automatio',
     contact     => 'support@automatio.ai',
@@ -14,6 +15,7 @@ our %IRSSI = (
     description => 'Ask the Automatio AI agent, search the web or read a page. Answers are only shown to you.',
     license     => 'MIT',
     url         => 'https://github.com/automatio-co/automatio-irc',
+    changed     => '2026-12-30',
 );
 
 # Usage
@@ -29,6 +31,13 @@ my $API       = 'https://automatio.ai/api/v1';
 my $MAX_CHARS = 6000;
 my %running;
 
+# Text is characters inside this script. irssi gives and takes bytes in term_charset,
+# the API and the pipe from the child speak UTF-8.
+sub terminal {
+    return Encode::find_encoding(Irssi::settings_get_str('term_charset'))
+        || Encode::find_encoding('UTF-8');
+}
+
 sub show {
     my ($text) = @_;
     $text = substr($text, 0, $MAX_CHARS);
@@ -37,8 +46,7 @@ sub show {
     $text =~ s/\t/ /g;
     $text =~ s/%/%%/g;
     for my $line (split /\n/, $text) {
-        utf8::encode($line) if utf8::is_utf8($line);
-        Irssi::print("automatio: $line", Irssi::MSGLEVEL_CLIENTCRAP());
+        Irssi::print(terminal()->encode("automatio: $line"), Irssi::MSGLEVEL_CLIENTCRAP());
     }
 }
 
@@ -50,7 +58,8 @@ sub call {
     $options{content} = encode_json($body) if $body;
     my $res = $http->request($method, $API . $path, \%options);
     my $answer = eval { decode_json($res->{content}) };
-    die "Could not reach Automatio. $res->{content}\n" if $res->{status} == 599;
+    die 'Could not reach Automatio. ' . Encode::decode('UTF-8', $res->{content}) . "\n"
+        if $res->{status} == 599;
     die "Automatio ($res->{status}): unexpected answer.\n" unless ref $answer eq 'HASH';
     die 'Automatio (' . $res->{status} . '): ' . ($answer->{error} || 'The call was refused.') . "\n"
         if !$res->{success} || (exists $answer->{success} && !$answer->{success});
@@ -96,13 +105,13 @@ sub read_child {
     Irssi::input_remove($job->{tag});
     close $job->{fh};
     delete $running{$id};
-    my $out = $job->{out};
-    utf8::decode($out);
+    my $out = Encode::decode('UTF-8', $job->{out});
     show(length $out ? $out : 'No answer.');
 }
 
 sub cmd_automatio {
     my ($args) = @_;
+    $args = terminal()->decode($args);
     $args =~ s/^\s+|\s+$//g;
     return show('Usage: /automatio <task> | search <words> | read <address>') unless length $args;
 
@@ -112,7 +121,6 @@ sub cmd_automatio {
             . 'then run: /set automatio_key <key>') unless $key;
 
     my ($word, $rest) = $args =~ /^(search|read)\s+(.+)$/s ? ($1, $2) : ('task', $args);
-    utf8::decode($rest);
 
     pipe(my $reader, my $writer) or return show("Could not start: $!");
     my $pid = fork();
@@ -121,8 +129,7 @@ sub cmd_automatio {
         close $reader;
         my $out = eval { work($key, $word, $rest) };
         $out = $@ unless defined $out;
-        utf8::encode($out) if utf8::is_utf8($out);
-        print {$writer} $out;
+        print {$writer} Encode::encode('UTF-8', $out);
         close $writer;
         POSIX::_exit(0);
     }
