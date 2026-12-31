@@ -7,7 +7,7 @@ use Irssi;
 use JSON::PP qw(decode_json encode_json);
 use POSIX ();
 
-our $VERSION = '1.2';
+our $VERSION = '1.3';
 our %IRSSI = (
     authors     => 'Automatio',
     contact     => 'support@automatio.ai',
@@ -15,7 +15,7 @@ our %IRSSI = (
     description => 'Ask the Automatio AI agent, search the web or read a page. Answers are only shown to you.',
     license     => 'MIT',
     url         => 'https://github.com/automatio-co/automatio-irc',
-    changed     => '2026-12-30',
+    changed     => '2026-12-31',
 );
 
 # Usage
@@ -34,8 +34,10 @@ my %running;
 # Text is characters inside this script. irssi gives and takes bytes in term_charset,
 # the API and the pipe from the child speak UTF-8. irssi knows some charset names that
 # Encode does not, so UTF-8 is the fallback. Looked up once, when the script loads.
+# A Perl without even that cannot run this script, so it does not load there.
 my $TERM = Encode::find_encoding(Irssi::settings_get_str('term_charset'))
-    || Encode::find_encoding('UTF-8');
+    || Encode::find_encoding('UTF-8')
+    or die "automatio: not loaded. Perl's Encode knows neither your term_charset nor UTF-8.\n";
 
 sub show {
     my ($text) = @_;
