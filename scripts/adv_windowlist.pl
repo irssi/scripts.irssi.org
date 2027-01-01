@@ -1,7 +1,7 @@
 use strict;
 use warnings;
 
-our $VERSION = '1.11'; # 28b8dcf69e0355e
+our $VERSION = '1.12'; # 28b8dcf69e0355e
 our %IRSSI = (
     authors     => 'Nei',
     contact     => 'Nei @ anti@conference.jabber.teamidiot.de',
@@ -1890,12 +1890,24 @@ sub update_awins {
 }
 
 sub resizeTerm {
-    if (defined (my $r = `stty size 2>/dev/null`)) {
-	($screenHeight, $screenWidth) = split ' ', $r;
-	$CHANGED{SETUP} = 1;
+    my ($h, $w);
+    my $r = `stty size 2>/dev/null`;
+    ($h, $w) = ($1, $2) if defined $r && $r =~ /^\s*(\d+)\s+(\d+)/;
+    unless ($w) {
+        my $c = `tput cols 2>/dev/null`;
+        my $l = `tput lines 2>/dev/null`;
+        ($h, $w) = ($l + 0, $c + 0) if $c && $c =~ /^\d+/;
+    }
+    unless ($w) {
+        my $win = Irssi::active_win();
+        ($h, $w) = ($win->{height}, $win->{width}) if ref $win;
+    }
+    if ($w) {
+        ($screenHeight, $screenWidth) = ($h, $w);
+        $CHANGED{SETUP} = 1;
     }
     else {
-	$CHANGED{SIZE} = 1;
+        $CHANGED{SIZE} = 1;
     }
 }
 
@@ -2835,6 +2847,10 @@ UNITCHECK
 
 # Changelog
 # =========
+# 1.12
+# - fix undefined $screenWidth when stty size returns empty output;
+#   fall back to tput and irssi window size (#923)
+#
 # 1.11
 # - fix compat with Irssi 1.4
 #
